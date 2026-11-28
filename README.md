@@ -1,130 +1,93 @@
-# TED Bot 🤖
+<div align="center">
 
-> A hobby project: AI-powered chat interface for searching EU tender opportunities
+# 🇪🇺 TED Procurement Agent
 
-## What It Does
+**Agentic search & structured analysis workspace over European Union public tenders (*Tenders Electronic Daily*) — combining FastAPI, Agno tool-calling, EU TED Search & SPARQL endpoints, and a live Next.js 15 + shadcn/ui table.**
 
-Search and chat with EU public procurement data (TED - Tenders Electronic Daily) using natural language. Ask questions like "Find software tenders in Germany" and get results in a nice table that you can filter and sort by talking to the agent.
+[![Python 3.11+](https://img.shields.io/badge/Backend-FastAPI_%2B_Agno-10b981?style=for-the-badge&logo=fastapi&logoColor=white)](#architecture)
+[![Next.js 15](https://img.shields.io/badge/Frontend-Next.js_15_%2B_shadcn%2Fui-0f172a?style=for-the-badge&logo=nextdotjs&logoColor=white)](#architecture)
+[![Data: EU TED + SPARQL](https://img.shields.io/badge/Data-EU_TED_API_v3_%2B_SPARQL-2563eb?style=for-the-badge)](#tool-calling--query-pipeline)
+[![License: MIT](https://img.shields.io/badge/License-MIT-94a3b8?style=for-the-badge)](LICENSE)
+
+</div>
+
+---
+
+## Overview & Use Case
+
+Navigating European public procurement (**TED — Tenders Electronic Daily**) requires translating natural-language commercial intent (*"Find cloud infrastructure or data-engineering tenders in Germany published in the last 30 days"*) into strict expert-search syntax, CPV classification codes, and semantic **SPARQL** queries across multilingual notices.
+
+**TED Procurement Agent** pairs a conversational **Agno + FastAPI** backend with a split-pane **Next.js 15** workspace: as the agent executes search, SPARQL, and notice-inspection tools over Server-Sent Events (SSE), it dynamically populates, filters, and mutates the interactive tender table alongside grounded natural-language summaries.
+
+---
+
+## Architecture
+
+```mermaid
+flowchart LR
+  User["Procurement Analyst"] <-->|"SSE Stream + Table State"| UI["Next.js 15 + shadcn/ui<br/>Chat + Resizable Tender Table"]
+  UI <-->|"REST / SSE (/agents, /api/v1/chat)"| API["FastAPI Backend<br/>Agno Agent Orchestrator"]
+
+  subgraph Tools["Structured Agent Toolset"]
+    T1["search_ted_tenders<br/>Expert Query Builder"]
+    T2["query_ted_sparql<br/>EU Knowledge Graph SPARQL"]
+    T3["get_ted_notice_details<br/>Full Notice & Lot Parser"]
+    T4["update_workspace_table<br/>Deterministic UI State Sync"]
+  end
+
+  API --> T1 & T2 & T3 & T4
+  T1 & T3 --> TED["EU TED API v3<br/>(api.ted.europa.eu)"]
+  T2 --> SPARQL["EU Publications Office<br/>SPARQL Endpoint"]
+  API <-->|"LLM Inference"| LLM["Ollama / OpenAI-Compatible<br/>Model Provider"]
+  API <-->|"Optional Session & Saved Items"| DB[("Supabase PostgreSQL")]
+```
+
+---
+
+## Key Engineering Highlights
+
+- **Hybrid REST + SPARQL Tool Routing (`backend/app/agents/`, `backend/app/services/`):** Combines a structured TED v3 Expert Search query builder (`query_builder.py`) for fast keyword/country/CPV filtering with direct **SPARQL** execution for cross-notice aggregations and semantic procurement queries.
+- **Bidirectional Generative Workspace (`frontend/src/components/workspace/`):** Rather than dumping raw markdown lists into chat, the agent invokes `update_workspace_table` over SSE (`useAIResponseStream.tsx`) to project structured tender rows (notice ID, contracting authority, country, deadline, estimated value) into a sortable, filterable Next.js + shadcn/ui data grid with saved-tender persistence (`/saved`).
+- **Model- & Storage-Agnostic Deployment:** Runs fully air-gapped/locally with **Ollama** (`llama3.1`) and in-memory session state, or scales to cloud inference endpoints and **Supabase PostgreSQL** session/bookmark persistence via Docker Compose.
+
+---
 
 ## Quick Start
 
-**Start backend:**
+### Option A — Docker Compose
+```bash
+cp .env.example .env   # configure TED_API_KEY and LLM endpoint (or local Ollama)
+docker compose up --build
+```
+
+### Option B — Local Development
+
+**1. Backend (`FastAPI + Agno`):**
 ```bash
 cd backend
 poetry install
 poetry run uvicorn app.main:app --reload --port 8000
 ```
 
-**Start frontend (in another terminal):**
+**2. Frontend (`Next.js 15 + TypeScript + shadcn/ui`):**
 ```bash
 cd frontend
 pnpm install
 pnpm dev
+# Open http://localhost:3000
 ```
 
-Then open http://localhost:3000
+---
 
-## Features
+## Documentation (`docs/`)
 
-- 💬 Chat interface for natural language tender search
-- 📊 Interactive workspace table that updates based on your questions
-- 🔧 Multiple tools: TED API search, SPARQL queries, and notice details
-- 📝 Session history to continue conversations
-- 🎨 Clean, modern UI built with Next.js and shadcn/ui
+- [`docs/architecture.md`](docs/architecture.md) — End-to-end system design, SSE streaming protocol, and component boundaries
+- [`docs/agent-design.md`](docs/agent-design.md) — Agno orchestrator hierarchy, tool schemas, and prompt specifications
+- [`docs/query-builder.md`](docs/query-builder.md) & [`docs/ted-api-integration.md`](docs/ted-api-integration.md) — EU TED API v3 query translation & error handling
+- [`docs/saved-items-feature.md`](docs/saved-items-feature.md) — Supabase PostgreSQL persistence schema
 
-## Tech Stack
-
-- **Backend**: FastAPI + Agno agent framework + Python 3.11+
-- **Frontend**: Next.js 15 + TypeScript + Tailwind CSS
-- **LLM**: Ollama (local or cloud)
-- **Database**: Supabase (PostgreSQL - optional for persistence)
-- **Deployment**: Vercel
-
-## Project Structure
-
-```
-ted-bot/
-├── backend/           # FastAPI + Agno agent
-│   ├── app/
-│   │   ├── agents/   # TED agent + tools
-│   │   ├── api/      # Routes
-│   │   ├── services/ # TED API client, Supabase, etc.
-│   │   └── core/     # Config
-│   └── requirements.txt
-├── frontend/         # Next.js UI
-│   └── src/
-│       ├── components/
-│       ├── app/
-│       └── hooks/
-└── docs/            # Architecture and specs
-```
-
-## Documentation
-
-- [Backend README](backend/README.md) - Backend setup and API details
-- [Frontend README](frontend/README.md) - Frontend setup and components
-- [Architecture](docs/architecture.md) - System design
-
-## Environment Variables
-
-Create `.env` in the project root:
-
-```bash
-# Required
-TED_API_KEY=your-ted-api-key
-OLLAMA_API_URL=http://localhost:11434  # or Ollama Cloud URL
-OLLAMA_API_KEY=your-key  # if using Ollama Cloud
-OLLAMA_CHAT_MODEL=llama3.1
-
-
-```
+---
 
 ## License
 
-MIT - This is a hobby project, use it however you like!
-- [Agent Design](docs/agent-design.md) - Agno agent architecture and workflows
-- [Tech Stack](docs/tech-stack.md) - Technology choices and rationale
-- [Deployment](docs/deployment.md) - Deployment guide for Vercel and Docker
-
-## Frontend UI
-
-The agent-ui provides a modern, production-ready chat interface for interacting with the TED Bot agent:
-
-- **Real-time Streaming**: See agent responses as they're generated
-- **Session History**: All conversations are saved with session management
-- **Tool Visualization**: Watch the agent use tools like search_ted_tenders
-- **Markdown Support**: Tables and formatted responses render beautifully
-- **Mobile Responsive**: Works seamlessly on all device sizes
-
-See [frontend/agent-ui/SETUP.md](frontend/agent-ui/SETUP.md) for detailed setup instructions.
-
-### Example Queries
-
-Try these in the chat interface:
-
-- "Find software development contracts in Germany"
-- "Show me IT services tenders in France"
-- "Any construction projects in Spain?"
-- "Show me awarded contracts for IT services in Poland"
-- "Find design contest notices"
-
-## API Endpoints
-
-
-### AgentOS API (for agent-ui)
-
-- **GET /agents** - List available agents
-- **POST /agents/{agent_id}/runs** - Run agent with streaming
-- **GET /sessions** - List all sessions
-- **GET /sessions/{id}/runs** - Get session history
-- **DELETE /sessions/{id}** - Delete session
-
-
-
-## Getting Started
-
-See the [Deployment Guide](docs/deployment.md) for setup instructions.
-
-## License
-
-
+MIT — see [LICENSE](LICENSE).
